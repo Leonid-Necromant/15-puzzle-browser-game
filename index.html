@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Пятнашки</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      background: white;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 20px;
+    }
+
+    .game-container {
+      background: transparent;
+      padding: 20px;
+    }
+
+    .puzzle-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      background: #9b59b6;
+      padding: 24px;
+      border-radius: 20px;
+      width: min(85vw, 85vh, 600px);
+      max-width: 600px;
+    }
+
+    .tile {
+      aspect-ratio: 1 / 1;
+      background: #f0e6ff;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.2rem;
+      font-weight: 600;
+      color: #4a1a6e;
+      cursor: pointer;
+      font-family: 'Segoe UI', monospace;
+      transition: all 0.1s ease;
+    }
+
+    .tile.empty {
+      background: #d4b8e8;
+      cursor: pointer;
+    }
+
+    .tile.empty:active {
+      background: #c4a0e0;
+    }
+
+    .tile:active {
+      transform: scale(0.97);
+    }
+
+    .win-overlay {
+      margin-top: 28px;
+      text-align: center;
+      background: #f0e6ff;
+      color: #6c3483;
+      font-weight: 600;
+      font-size: 1.4rem;
+      padding: 14px 24px;
+      border-radius: 48px;
+      letter-spacing: 0.5px;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    @media (max-width: 550px) {
+      .puzzle-grid {
+        gap: 8px;
+        padding: 18px;
+      }
+      .tile {
+        font-size: 1.7rem;
+        border-radius: 12px;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .tile {
+        font-size: 1.3rem;
+      }
+      .puzzle-grid {
+        gap: 6px;
+        padding: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="game-container">
+  <div class="puzzle-grid" id="puzzleGrid"></div>
+  <div id="winMessage" class="win-overlay hidden">
+    🎉 ПОБЕДА! 🧩
+  </div>
+</div>
+
+<script>
+  (function(){
+    const SIZE = 4;
+    const TOTAL_CELLS = SIZE * SIZE;
+    let board = [];
+    let gameWon = false;
+
+    const gridContainer = document.getElementById('puzzleGrid');
+    const winMessageDiv = document.getElementById('winMessage');
+
+    function initSolvedBoard() {
+      const solved = [];
+      for (let i = 1; i <= TOTAL_CELLS - 1; i++) {
+        solved.push(i);
+      }
+      solved.push(null);
+      return solved;
+    }
+
+    function getEmptyIndex() {
+      return board.indexOf(null);
+    }
+
+    function isAdjacentToEmpty(tileIdx, emptyIdx) {
+      const tileRow = Math.floor(tileIdx / SIZE);
+      const tileCol = tileIdx % SIZE;
+      const emptyRow = Math.floor(emptyIdx / SIZE);
+      const emptyCol = emptyIdx % SIZE;
+      const rowDiff = Math.abs(tileRow - emptyRow);
+      const colDiff = Math.abs(tileCol - emptyCol);
+      return (rowDiff + colDiff) === 1;
+    }
+
+    function tryMove(tileIndex) {
+      if (gameWon) return false;
+
+      const emptyIndex = getEmptyIndex();
+      if (!isAdjacentToEmpty(tileIndex, emptyIndex)) return false;
+
+      [board[tileIndex], board[emptyIndex]] = [board[emptyIndex], board[tileIndex]];
+
+      renderBoard();
+      checkWinCondition();
+
+      return true;
+    }
+
+    function isBoardSolved() {
+      for (let i = 0; i < TOTAL_CELLS - 1; i++) {
+        if (board[i] !== i + 1) return false;
+      }
+      return board[TOTAL_CELLS - 1] === null;
+    }
+
+    function checkWinCondition() {
+      if (isBoardSolved()) {
+        gameWon = true;
+        winMessageDiv.classList.remove('hidden');
+      } else {
+        if (gameWon === true && !isBoardSolved()) {
+          gameWon = false;
+        }
+        if (!gameWon) {
+          winMessageDiv.classList.add('hidden');
+        }
+      }
+    }
+
+    function renderBoard() {
+      if (!gridContainer) return;
+      gridContainer.innerHTML = '';
+      for (let i = 0; i < TOTAL_CELLS; i++) {
+        const value = board[i];
+        const tileDiv = document.createElement('div');
+        tileDiv.classList.add('tile');
+        if (value === null) {
+          tileDiv.classList.add('empty');
+          tileDiv.textContent = '';
+        } else {
+          tileDiv.textContent = value;
+        }
+        tileDiv.setAttribute('data-index', i);
+        gridContainer.appendChild(tileDiv);
+      }
+    }
+
+    function getValidNeighborsFromEmpty() {
+      const emptyIdx = getEmptyIndex();
+      const row = Math.floor(emptyIdx / SIZE);
+      const col = emptyIdx % SIZE;
+      const neighbors = [];
+
+      if (row > 0) neighbors.push(emptyIdx - SIZE);
+      if (row < SIZE - 1) neighbors.push(emptyIdx + SIZE);
+      if (col > 0) neighbors.push(emptyIdx - 1);
+      if (col < SIZE - 1) neighbors.push(emptyIdx + 1);
+
+      return neighbors;
+    }
+
+    function performRandomMove() {
+      const neighbors = getValidNeighborsFromEmpty();
+      if (neighbors.length === 0) return false;
+      const randomIndex = Math.floor(Math.random() * neighbors.length);
+      const tileToSwap = neighbors[randomIndex];
+      const emptyIdx = getEmptyIndex();
+      [board[tileToSwap], board[emptyIdx]] = [board[emptyIdx], board[tileToSwap]];
+      return true;
+    }
+
+    function shuffleBoardWithMoves(moves = 220) {
+      for (let step = 0; step < moves; step++) {
+        performRandomMove();
+      }
+      if (isBoardSolved()) {
+        for (let extra = 0; extra < 15; extra++) {
+          performRandomMove();
+          if (!isBoardSolved()) break;
+        }
+      }
+    }
+
+    function resetAndNewGame() {
+      board = initSolvedBoard();
+      gameWon = false;
+      winMessageDiv.classList.add('hidden');
+      
+      shuffleBoardWithMoves(240);
+      
+      renderBoard();
+      if (isBoardSolved()) {
+        for (let i=0;i<12;i++) performRandomMove();
+        renderBoard();
+      }
+      gameWon = false;
+      winMessageDiv.classList.add('hidden');
+    }
+
+    function handleGridClick(e) {
+      let target = e.target;
+      while (target && !target.classList?.contains('tile')) {
+        target = target.parentElement;
+        if (target === gridContainer) break;
+      }
+      if (!target || !target.classList.contains('tile')) return;
+      
+      if (gameWon) {
+        return;
+      }
+      
+      const indexAttr = target.getAttribute('data-index');
+      if (indexAttr === null) return;
+      const tileIndex = parseInt(indexAttr, 10);
+      if (board[tileIndex] === null) return;
+      
+      tryMove(tileIndex);
+    }
+    
+    function initGame() {
+      board = initSolvedBoard();
+      gameWon = false;
+      winMessageDiv.classList.add('hidden');
+      shuffleBoardWithMoves(260);
+      renderBoard();
+      if (isBoardSolved()) {
+        for (let i=0;i<20;i++) performRandomMove();
+        renderBoard();
+      }
+      gameWon = false;
+      winMessageDiv.classList.add('hidden');
+    }
+    
+    if (gridContainer) {
+      gridContainer.addEventListener('click', handleGridClick);
+    }
+    
+    initGame();
+  })();
+</script>
+</body>
+</html>
